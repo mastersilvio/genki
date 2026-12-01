@@ -344,6 +344,36 @@ export const dailyMetricSummaries = pgTable(
   ],
 );
 
+export const workouts = pgTable(
+  "workouts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    providerConnectionId: uuid("provider_connection_id")
+      .notNull()
+      .references(() => providerConnections.id),
+    importBatchId: uuid("import_batch_id")
+      .notNull()
+      .references(() => importBatches.id),
+    externalId: text("external_id").notNull(),
+    name: text("name").notNull(),
+    workoutType: text("workout_type").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    durationSeconds: numeric("duration_seconds"),
+    distanceMeters: numeric("distance_meters"),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("workouts_connection_external_idx").on(
+      table.providerConnectionId,
+      table.externalId,
+    ),
+    index("workouts_user_time_idx").on(table.userId, table.startedAt),
+  ],
+);
+
 export const sourcePriorities = pgTable(
   "source_priorities",
   {

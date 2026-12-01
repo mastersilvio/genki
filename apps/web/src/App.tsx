@@ -11,6 +11,7 @@ import {
   Watch,
 } from "lucide-react";
 import { getHealth } from "./api";
+import { GarminConnection } from "./GarminConnection";
 
 const navigation = [
   ["Hoje", HeartPulse],
@@ -91,7 +92,7 @@ export function App() {
               Fundação ativa
             </div>
             <p className="text-xs leading-relaxed text-emerald-50/60">
-              Dados sintéticos. Nenhuma integração externa está habilitada.
+              O resumo de hoje exibe dados de demonstração.
             </p>
           </div>
         </aside>
@@ -128,9 +129,17 @@ export function App() {
             </div>
           </header>
 
+          <GarminConnection />
+
+          <h2
+            id="demo-summary"
+            className="mb-3 text-sm font-medium text-[#54736c]"
+          >
+            Resumo de demonstração
+          </h2>
           <section
             className="grid gap-4 md:grid-cols-3"
-            aria-label="Resumo de hoje"
+            aria-labelledby="demo-summary"
           >
             {cards.map(({ label, value, detail, icon: Icon, color }) => (
               <article
