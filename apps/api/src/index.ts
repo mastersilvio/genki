@@ -3,7 +3,7 @@ import { logger } from "@genki/logger";
 import { createApp } from "./app";
 
 const environment = loadEnvironment();
-const app = createApp().listen(environment.APP_PORT);
+const app = createApp().listen({ port: environment.APP_PORT, idleTimeout: 75 });
 
 logger.info("server_started", {
   environment: environment.APP_ENV,

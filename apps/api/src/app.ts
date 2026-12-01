@@ -10,9 +10,16 @@ import {
 import { checkDatabase, db, schema } from "@genki/database";
 import { MockProvider } from "@genki/domain/providers";
 import { logger } from "@genki/logger";
-import { desc, sql as drizzleSql, eq } from "drizzle-orm";
+import { and, desc, sql as drizzleSql, eq, getTableColumns } from "drizzle-orm";
 import { Elysia } from "elysia";
 import { authenticate, readSession } from "./auth";
+import { GarminError, object } from "./garmin-client";
+import {
+  connectGarmin,
+  disconnectGarmin,
+  garminStatus,
+  syncGarmin,
+} from "./garmin-service";
 import { checkRedis } from "./redis";
 
 const environment = loadEnvironment();
@@ -27,6 +34,49 @@ const errorResponse = (
   error: { code, message, details },
   meta: { requestId },
 });
+
+const garminRoute = async <T>(
+  authorization: string | undefined,
+  requestId: string,
+  set: { status?: number | string; headers: Record<string, unknown> },
+  action: (userId: string) => Promise<T>,
+) => {
+  set.headers["cache-control"] = "no-store";
+  const session = await readSession(authorization);
+  if (!session) {
+    set.status = 401;
+    return errorResponse(requestId, "UNAUTHENTICATED", "Faça login.");
+  }
+  try {
+    const [user] = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(
+        and(
+          eq(schema.users.id, session.userId),
+          eq(schema.users.isActive, true),
+        ),
+      )
+      .limit(1);
+    if (!user) throw new GarminError(401, "UNAUTHENTICATED", "Faça login.");
+    return success(await action(user.id), requestId);
+  } catch (cause) {
+    const error =
+      cause instanceof GarminError
+        ? cause
+        : new GarminError(
+            500,
+            "GARMIN_ERROR",
+            "Não foi possível concluir a operação Garmin.",
+          );
+    set.status = error.status;
+    logger.warn("garmin_operation_failed", {
+      request_id: requestId,
+      error_code: error.code,
+    });
+    return errorResponse(requestId, error.code, error.message);
+  }
+};
 
 export const createApp = () =>
   new Elysia()
@@ -65,12 +115,18 @@ export const createApp = () =>
         result: set.status ?? 200,
       });
     })
-    .onError(({ error, requestId, set }) => {
+    .onError(({ error, request, requestId, set }) => {
       const resolvedRequestId = requestId ?? crypto.randomUUID();
       logger.error("request_failed", {
         request_id: resolvedRequestId,
         error_code: "UNHANDLED_ERROR",
-        error: error instanceof Error ? error.message : "Unknown error",
+        error: new URL(request.url).pathname.startsWith(
+          "/api/v1/connections/garmin",
+        )
+          ? "Garmin request failed"
+          : error instanceof Error
+            ? error.message
+            : "Unknown error",
       });
       set.status = 500;
       return errorResponse(
@@ -81,6 +137,42 @@ export const createApp = () =>
     })
     .group("/api/v1", (app) =>
       app
+        .get("/connections/garmin", ({ headers, requestId, set }) =>
+          garminRoute(headers.authorization, requestId, set, garminStatus),
+        )
+        .post("/connections/garmin", ({ body, headers, requestId, set }) =>
+          garminRoute(headers.authorization, requestId, set, (userId) => {
+            const { apiKey } = object(body);
+            if (
+              typeof apiKey !== "string" ||
+              !/^[!-~]{1,1024}$/.test(apiKey.trim())
+            )
+              throw new GarminError(
+                422,
+                "GARMIN_INVALID_KEY",
+                "Informe uma chave pessoal Garmin válida.",
+              );
+            return connectGarmin(userId, apiKey.trim());
+          }),
+        )
+        .delete("/connections/garmin", ({ headers, requestId, set }) =>
+          garminRoute(headers.authorization, requestId, set, disconnectGarmin),
+        )
+        .post("/connections/garmin/sync", ({ body, headers, requestId, set }) =>
+          garminRoute(headers.authorization, requestId, set, (userId) => {
+            const { startDate, endDate } = object(body);
+            if (
+              (startDate !== undefined && typeof startDate !== "string") ||
+              (endDate !== undefined && typeof endDate !== "string")
+            )
+              throw new GarminError(
+                422,
+                "GARMIN_INVALID_DATES",
+                "Informe datas no formato AAAA-MM-DD.",
+              );
+            return syncGarmin(userId, { startDate, endDate });
+          }),
+        )
         .get(
           "/health",
           ({ requestId }) =>
@@ -260,7 +352,10 @@ export const createApp = () =>
               return errorResponse(requestId, "UNAUTHENTICATED", "Faça login.");
             }
             const rows = await db
-              .select()
+              .select({
+                ...getTableColumns(schema.importBatches),
+                metadata: drizzleSql`${schema.importBatches.metadata} - 'encryptedRaw'`,
+              })
               .from(schema.importBatches)
               .where(eq(schema.importBatches.userId, session.userId))
               .orderBy(desc(schema.importBatches.createdAt));

@@ -1,6 +1,6 @@
 # Genki
 
-Genki é uma plataforma pessoal e longitudinal para consolidar dados de saúde de múltiplas fontes sem prender o domínio a um fabricante. Esta implementação cobre a Fundação e o Modelo Canônico (Fases 0 e 1 do [PRD](docs/product/GENKI_PRD.md)); integrações reais, incluindo Garmin, ficam para fases posteriores.
+Genki é uma plataforma pessoal e longitudinal para consolidar dados de saúde de múltiplas fontes sem prender o domínio a um fabricante. A Fundação e o Modelo Canônico (Fases 0 e 1 do [PRD](docs/product/GENKI_PRD.md)) incluem a base para a [conexão com Garmin Connect](docs/providers/garmin.md), disponível por chave pessoal e sincronização manual.
 
 ## O que já existe
 

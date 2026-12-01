@@ -35,8 +35,8 @@ services:
     environment:
       APP_ENV: development
       APP_PORT: 3005
-      APP_SECRET_KEY: local-compose-secret-key-change-before-production
-      DATA_ENCRYPTION_KEY: local-compose-data-key-change-before-production
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-local-compose-secret-key-change-before-production}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-local-compose-data-key-change-before-production}
       DATABASE_URL: postgres://genki:genki@postgres:5432/genki
       REDIS_URL: redis://redis:6379
       WEB_ORIGIN: http://localhost:5174
